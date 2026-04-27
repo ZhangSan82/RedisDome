@@ -1,0 +1,214 @@
+services:
+  # ============================================================
+  # Redis Cluster 6 节点(3 主 3 从)
+  # 16384 槽位由 3 个 master 均分,每个 master 都有一个 replica
+  # ============================================================
+  #
+  # 端口分配(宿主机端口 = 容器端口,方便客户端直连):
+  #   Master 1 : 7001,集群总线 17001
+  #   Master 2 : 7002,集群总线 17002
+  #   Master 3 : 7003,集群总线 17003
+  #   Replica 1: 7004,集群总线 17004
+  #   Replica 2: 7005,集群总线 17005
+  #   Replica 3: 7006,集群总线 17006
+  #
+  # 启动后用 redis-cli --cluster create 一次性建立拓扑(见 README)。
+  # ============================================================
+
+  redis-cluster-1:
+    image: redis:7.2-alpine
+    container_name: rs-cluster-1
+    command:
+      - redis-server
+      - --port
+      - "7001"
+      - --cluster-enabled
+      - "yes"
+      - --cluster-config-file
+      - nodes.conf
+      - --cluster-node-timeout
+      - "5000"
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      # cluster-announce-* 让节点对外通告"宿主机可达地址",
+      # 否则 Lettuce 拿到的是容器内 IP,host 上无法连通。
+      - --cluster-announce-ip
+      - "127.0.0.1"
+      - --cluster-announce-port
+      - "7001"
+      - --cluster-announce-bus-port
+      - "17001"
+    ports:
+      - "7001:7001"
+      - "17001:17001"
+    networks: [redis-cluster]
+
+  redis-cluster-2:
+    image: redis:7.2-alpine
+    container_name: rs-cluster-2
+    command:
+      - redis-server
+      - --port
+      - "7002"
+      - --cluster-enabled
+      - "yes"
+      - --cluster-config-file
+      - nodes.conf
+      - --cluster-node-timeout
+      - "5000"
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      - --cluster-announce-ip
+      - "127.0.0.1"
+      - --cluster-announce-port
+      - "7002"
+      - --cluster-announce-bus-port
+      - "17002"
+    ports:
+      - "7002:7002"
+      - "17002:17002"
+    networks: [redis-cluster]
+
+  redis-cluster-3:
+    image: redis:7.2-alpine
+    container_name: rs-cluster-3
+    command:
+      - redis-server
+      - --port
+      - "7003"
+      - --cluster-enabled
+      - "yes"
+      - --cluster-config-file
+      - nodes.conf
+      - --cluster-node-timeout
+      - "5000"
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      - --cluster-announce-ip
+      - "127.0.0.1"
+      - --cluster-announce-port
+      - "7003"
+      - --cluster-announce-bus-port
+      - "17003"
+    ports:
+      - "7003:7003"
+      - "17003:17003"
+    networks: [redis-cluster]
+
+  redis-cluster-4:
+    image: redis:7.2-alpine
+    container_name: rs-cluster-4
+    command:
+      - redis-server
+      - --port
+      - "7004"
+      - --cluster-enabled
+      - "yes"
+      - --cluster-config-file
+      - nodes.conf
+      - --cluster-node-timeout
+      - "5000"
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      - --cluster-announce-ip
+      - "127.0.0.1"
+      - --cluster-announce-port
+      - "7004"
+      - --cluster-announce-bus-port
+      - "17004"
+    ports:
+      - "7004:7004"
+      - "17004:17004"
+    networks: [redis-cluster]
+
+  redis-cluster-5:
+    image: redis:7.2-alpine
+    container_name: rs-cluster-5
+    command:
+      - redis-server
+      - --port
+      - "7005"
+      - --cluster-enabled
+      - "yes"
+      - --cluster-config-file
+      - nodes.conf
+      - --cluster-node-timeout
+      - "5000"
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      - --cluster-announce-ip
+      - "127.0.0.1"
+      - --cluster-announce-port
+      - "7005"
+      - --cluster-announce-bus-port
+      - "17005"
+    ports:
+      - "7005:7005"
+      - "17005:17005"
+    networks: [redis-cluster]
+
+  redis-cluster-6:
+    image: redis:7.2-alpine
+    container_name: rs-cluster-6
+    command:
+      - redis-server
+      - --port
+      - "7006"
+      - --cluster-enabled
+      - "yes"
+      - --cluster-config-file
+      - nodes.conf
+      - --cluster-node-timeout
+      - "5000"
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      - --cluster-announce-ip
+      - "127.0.0.1"
+      - --cluster-announce-port
+      - "7006"
+      - --cluster-announce-bus-port
+      - "17006"
+    ports:
+      - "7006:7006"
+      - "17006:17006"
+    networks: [redis-cluster]
+
+  # 一次性的初始化容器:等所有节点起来后,执行 cluster create 建立拓扑。
+  # --cluster-replicas 1 表示每个 master 配 1 个 replica,Redis 自动分配主从对。
+  cluster-init:
+    image: redis:7.2-alpine
+    container_name: rs-cluster-init
+    depends_on:
+      - redis-cluster-1
+      - redis-cluster-2
+      - redis-cluster-3
+      - redis-cluster-4
+      - redis-cluster-5
+      - redis-cluster-6
+    entrypoint: >
+      sh -c "
+      sleep 5 &&
+      echo 'yes' | redis-cli --cluster create
+      127.0.0.1:7001 127.0.0.1:7002 127.0.0.1:7003
+      127.0.0.1:7004 127.0.0.1:7005 127.0.0.1:7006
+      --cluster-replicas 1 ||
+      echo '[cluster-init] cluster already initialized, skip.'
+      "
+    network_mode: host
+    restart: "no"
+
+networks:
+  redis-cluster:
+    name: redis-cluster

@@ -1,0 +1,99 @@
+services:
+  redis-master:
+    image: redis:7.2-alpine
+    container_name: rs-redis-master
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+    ports:
+      - "6379:6379"
+    networks:
+      - redis-sentinel
+
+  redis-replica-1:
+    image: redis:7.2-alpine
+    container_name: rs-redis-replica-1
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      - --replicaof
+      - redis-master
+      - "6379"
+    depends_on:
+      - redis-master
+    ports:
+      - "6380:6379"
+    networks:
+      - redis-sentinel
+
+  redis-replica-2:
+    image: redis:7.2-alpine
+    container_name: rs-redis-replica-2
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      - --replicaof
+      - redis-master
+      - "6379"
+    depends_on:
+      - redis-master
+    ports:
+      - "6381:6379"
+    networks:
+      - redis-sentinel
+
+  # 三个哨兵节点形成最小可用 quorum=2 的集群。
+  # 用 entrypoint inline 脚本生成 sentinel.conf，是为了避免挂载文件后哨兵
+  # 自身重写配置时跨主机文件系统兼容性问题。
+  # `sentinel resolve-hostnames yes`：Redis 6.2+ 支持，让哨兵把容器名当成可解析主机名。
+  sentinel-1:
+    image: redis:7.2-alpine
+    container_name: rs-sentinel-1
+    entrypoint: >
+      sh -c "printf 'port 26379\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel parallel-syncs mymaster 1\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf
+      && exec redis-sentinel /tmp/sentinel.conf"
+    depends_on:
+      - redis-master
+    ports:
+      - "26379:26379"
+    networks:
+      - redis-sentinel
+
+  sentinel-2:
+    image: redis:7.2-alpine
+    container_name: rs-sentinel-2
+    entrypoint: >
+      sh -c "printf 'port 26380\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel parallel-syncs mymaster 1\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf
+      && exec redis-sentinel /tmp/sentinel.conf"
+    depends_on:
+      - redis-master
+    ports:
+      - "26380:26380"
+    networks:
+      - redis-sentinel
+
+  sentinel-3:
+    image: redis:7.2-alpine
+    container_name: rs-sentinel-3
+    entrypoint: >
+      sh -c "printf 'port 26381\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mymaster redis-master 6379 2\nsentinel down-after-milliseconds mymaster 5000\nsentinel parallel-syncs mymaster 1\nsentinel failover-timeout mymaster 10000\n' > /tmp/sentinel.conf
+      && exec redis-sentinel /tmp/sentinel.conf"
+    depends_on:
+      - redis-master
+    ports:
+      - "26381:26381"
+    networks:
+      - redis-sentinel
+
+networks:
+  redis-sentinel:
+    name: redis-sentinel

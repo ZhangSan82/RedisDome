@@ -1,0 +1,118 @@
+spring:
+  application:
+    name: RedisDome
+
+# ============================================================
+# RedisDome 企业级 Redis 组件配置
+# 所有以 app.redis 开头的项都会绑定到 RedisEnterpriseProperties
+# ============================================================
+app:
+  redis:
+    # 总开关。设为 false 时整个组件不装配。
+    enabled: true
+
+    # 拓扑模式：STANDALONE / SENTINEL / CLUSTER
+    topology: STANDALONE
+
+    # ============================================================
+    # 拓扑配置(根据 topology 启用其中一段)
+    # ============================================================
+
+    # ----- STANDALONE 静态主从 -----
+    standalone:
+      master-uri: redis://localhost:6379
+      replica-uris:
+        - redis://localhost:6380
+        - redis://localhost:6381
+
+    # ----- SENTINEL 哨兵高可用 -----
+    sentinel:
+      master-id: mymaster
+      nodes:
+        - localhost:26379
+        - localhost:26380
+        - localhost:26381
+      # password:           # 数据节点密码
+      # sentinel-password:  # 哨兵节点密码(5.0.1+ ACL)
+
+    # ----- CLUSTER 分片集群 -----
+    cluster:
+      nodes:
+        - redis://localhost:7001
+        - redis://localhost:7002
+        - redis://localhost:7003
+      max-redirects: 5
+      topology-refresh-period: 30s
+      adaptive-refresh: true
+
+    # ============================================================
+    # Lettuce 客户端层
+    # ============================================================
+    client:
+      command-timeout: 2s
+      auto-reconnect: true
+      disconnected-reject-commands: true
+
+    # ============================================================
+    # 读写分离 + 一致性窗口
+    # ============================================================
+    read-write:
+      consistency-window: 800ms
+      # LOCAL = 本地 Caffeine(单实例);SHARED = Redis 主库标记 key + 本地 L1(多实例必选)
+      consistency-window-mode: LOCAL
+      consistency-window-max-size: 200000
+      consistency-window-key-prefix: '_rw:flag:'
+      # WAIT 增强:写后等待 N 个从节点 ACK,不能换强一致只能降低旧数据概率
+      wait-replicas: 0
+      wait-timeout: 100ms
+      # 从节点不可用时是否降级到主节点
+      fallback-to-master-when-replica-unavailable: true
+
+    # ============================================================
+    # 熔断(Resilience4j)
+    # ============================================================
+    circuit-breaker:
+      enabled: true
+      failure-rate-threshold: 50
+      slow-call-rate-threshold: 100
+      slow-call-duration-threshold: 500ms
+      minimum-number-of-calls: 20
+      sliding-window-size: 50
+      wait-duration-in-open-state: 10s
+      permitted-number-of-calls-in-half-open-state: 5
+
+    # ============================================================
+    # 分布式缓存(防三毒)
+    # ============================================================
+    distributed-cache:
+      enabled: true
+      default-ttl: 30m
+      ttl-random-enabled: true   # 防雪崩:TTL ±随机抖动
+      ttl-random-ratio: 0.1
+      lock-wait-time: 3s         # safeGet 拿分布式锁最多等
+      lock-lease-time: 8s        # 持锁最长时间(必须大于回源最坏耗时)
+      lock-key-prefix: '_dlock:'
+      bloom-key-prefix: '_bloom:'
+
+    # ============================================================
+    # 本地 L1 缓存(多级缓存)
+    # ============================================================
+    local-cache:
+      enabled: false             # 默认关闭,业务按需启用
+      null-value-ttl: 15s        # 空值标记的更短 TTL,防穿透
+      namespaces:
+        - prefix: 'user:'
+          max-size: 10000
+          ttl: 30s
+        - prefix: 'order:'
+          max-size: 50000
+          ttl: 1m
+
+    # ============================================================
+    # 限流(Lua 原子保证)
+    # ============================================================
+    rate-limit:
+      enabled: false             # 默认关闭
+      default-strategy: SLIDING_WINDOW   # FIXED_WINDOW / SLIDING_WINDOW / TOKEN_BUCKET
+      key-prefix: '_rl:'
+      fail-open: true            # Redis 异常时放行还是拒绝

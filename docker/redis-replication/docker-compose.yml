@@ -1,0 +1,67 @@
+services:
+  redis-master:
+    image: redis:7.2-alpine
+    container_name: redis-master
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-master-data:/data
+    networks:
+      - redis-replication
+
+  redis-replica-1:
+    image: redis:7.2-alpine
+    container_name: redis-replica-1
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      - --replicaof
+      - redis-master
+      - "6379"
+    depends_on:
+      - redis-master
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis-replica-1-data:/data
+    networks:
+      - redis-replication
+
+  redis-replica-2:
+    image: redis:7.2-alpine
+    container_name: redis-replica-2
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      - --replicaof
+      - redis-master
+      - "6379"
+    depends_on:
+      - redis-master
+    ports:
+      - "6381:6379"
+    volumes:
+      - redis-replica-2-data:/data
+    networks:
+      - redis-replication
+
+networks:
+  redis-replication:
+    name: redis-replication
+
+volumes:
+  redis-master-data:
+  redis-replica-1-data:
+  redis-replica-2-data:
